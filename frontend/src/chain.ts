@@ -146,9 +146,19 @@ interface DecryptAuth {
 }
 
 const authCache = new Map<string, DecryptAuth>();
+const authPending = new Map<string, Promise<DecryptAuth>>();
 
-/** One EIP-712 signature authorises user decryption for this contract for a day. */
-async function decryptAuth(acc: Account): Promise<DecryptAuth> {
+/** One EIP-712 signature authorises user decryption for this contract for a day (never asked twice at once). */
+function decryptAuth(acc: Account): Promise<DecryptAuth> {
+  const k = acc.address.toLowerCase();
+  if (!authPending.has(k)) {
+    const p = decryptAuthOnce(acc).finally(() => authPending.delete(k));
+    authPending.set(k, p);
+  }
+  return authPending.get(k)!;
+}
+
+async function decryptAuthOnce(acc: Account): Promise<DecryptAuth> {
   const key = `hush.auth.v1.${acc.address}.${CONTRACT}`.toLowerCase();
   const now = Math.floor(Date.now() / 1000);
   const cached = authCache.get(key) ?? (safeGet(key) ? (JSON.parse(safeGet(key)!) as DecryptAuth) : null);

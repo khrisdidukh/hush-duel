@@ -14,7 +14,7 @@ import {
   encryptTier,
 } from "./chain";
 import { log } from "./log";
-import { deduce, replay, roundPrize, tierOfValue, TIERS, ROUNDS } from "./rules";
+import { deduce, replay, roundPrize, tierOfValue, TIERS, ROUNDS } from "../../shared/rules";
 import { Card, RoundTrack, RoundView, Seal, Steps } from "./ui";
 
 export const STATUS = ["None", "Open", "Active", "Revealing", "Finished", "Forfeited", "Cancelled"] as const;
@@ -60,7 +60,6 @@ interface Secrets {
 interface Revealed {
   hands: [number[], number[]];
   played: [number[], number[]];
-  consistent: boolean;
 }
 
 const PLAY_STEPS_BOT = [
@@ -70,8 +69,7 @@ const PLAY_STEPS_BOT = [
 ];
 const PLAY_STEPS_PVP = [
   "Encrypt your card in the browser",
-  "Seal it on-chain",
-  "Wait for your opponent",
+  "Seal it on-chain (the round resolves when both cards are in)",
   "Decrypt the result, for you only",
 ];
 
@@ -89,7 +87,7 @@ export function Game({ id, account, onHome }: { id: number; account: Account | n
   const [busy, setBusy] = useState<{ steps: string[]; active: number; error?: string | null } | null>(null);
   const [revealed, setRevealed] = useState<Revealed | null>(null);
   const [secretsError, setSecretsError] = useState<string | null>(null);
-  const loadingSecrets = useRef(false);
+  const secretsReq = useRef(0);
 
   const me = account?.address.toLowerCase();
   const seat = g && me ? (g.players[0].toLowerCase() === me ? 0 : g.players[1].toLowerCase() === me ? 1 : null) : null;
@@ -115,8 +113,7 @@ export function Game({ id, account, onHome }: { id: number; account: Account | n
   const secretsKey = g ? `${g.status}|${g.round}|${g.movedMask}|${g.peekMask}|${seat}|${me}` : "";
   const loadSecrets = useCallback(async () => {
     if (!g || seat === null || !account || g.status === "Open" || g.status === "Cancelled") return;
-    if (loadingSecrets.current) return;
-    loadingSecrets.current = true;
+    const req = ++secretsReq.current;
     try {
       const [hand, played, outcomes, peekH] = await Promise.all([
         reader.getHand(id, seat),
@@ -128,6 +125,7 @@ export function Game({ id, account, onHome }: { id: number; account: Account | n
       const wanted: string[] = [...hand, ...played.slice(0, playedCount), ...outcomes.slice(0, g.round)];
       if ((g.peekMask >> seat) & 1) wanted.push(peekH);
       const clear = await userDecrypt(account, wanted, "your cards and results");
+      if (req !== secretsReq.current) return; // a newer request superseded this one
       setSec({
         hand: hand.map((h: string) => clear[h]),
         played: Array.from({ length: 5 }, (_, r) => (r < playedCount ? clear[played[r]] : null)),
@@ -136,9 +134,7 @@ export function Game({ id, account, onHome }: { id: number; account: Account | n
       });
       setSecretsError(null);
     } catch (e) {
-      setSecretsError(friendlyError(e));
-    } finally {
-      loadingSecrets.current = false;
+      if (req === secretsReq.current) setSecretsError(friendlyError(e));
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [secretsKey, account]);
@@ -159,10 +155,7 @@ export function Game({ id, account, onHome }: { id: number; account: Account | n
         const v = (i: number) => handles.slice(i * 5, i * 5 + 5).map((h) => values[h]);
         const hands: [number[], number[]] = [v(0), v(2)];
         const played: [number[], number[]] = [v(1), v(3)];
-        const ref = replay(played[0], played[1]);
-        const consistent =
-          g.status !== "Finished" || (ref.scores[0] === g.finalScore[0] && ref.scores[1] === g.finalScore[1]);
-        setRevealed({ hands, played, consistent });
+        setRevealed({ hands, played });
         log({ kind: "fhe", text: "Publicly decrypted every card of the finished duel" });
       } catch (e) {
         log({ kind: "error", text: `Public reveal not ready yet: ${friendlyError(e)}` });
@@ -240,14 +233,10 @@ export function Game({ id, account, onHome }: { id: number; account: Account | n
       setSelected(null);
       const fresh = await loadGame(id);
       setG(fresh);
-      if (!g.vsBot && fresh.round === g.round) {
-        step(2);
-        // the round resolves when the opponent moves; polling picks it up
-        while ((await loadGame(id)).round === g.round) await new Promise((r) => setTimeout(r, 4000));
-        setG(await loadGame(id));
-      }
+      if (fresh.round === g.round) return; // PvP: the round resolves when the opponent plays
       step(steps.length - 1);
-      await new Promise((r) => setTimeout(r, 300));
+      const outs = await reader.getOutcomes(id);
+      await userDecrypt(account, [outs[g.round]], "the round result");
     });
   }
 
@@ -588,13 +577,18 @@ function Verdict({ g, seat, revealed }: { g: GameView; seat: number | null; reve
               Hands were dealt by on-chain encrypted randomness and never changed: every card above is the public
               decryption of the same ciphertext that was dealt.
             </li>
-            {g.status === "Finished" && (
-              <li className={revealed.consistent ? "ok" : "bad"}>
-                {revealed.consistent
-                  ? "Replaying the revealed cards gives exactly the score the contract verified with the KMS signatures."
-                  : "Replay does not match the recorded score."}
-              </li>
-            )}
+            {g.status === "Finished" &&
+              (() => {
+                const ref = replay(revealed.played[0], revealed.played[1]);
+                const ok = ref.scores[0] === g.finalScore[0] && ref.scores[1] === g.finalScore[1];
+                return (
+                  <li className={ok ? "ok" : "bad"}>
+                    {ok
+                      ? "Replaying the revealed cards gives exactly the score the contract verified with the KMS signatures."
+                      : "Replay does not match the recorded score."}
+                  </li>
+                );
+              })()}
             <li className="ok">
               Round results were only ever decryptable by the two players. Nobody else learned them before the end.
             </li>

@@ -3,7 +3,7 @@ import { expect } from "chai";
 import { deployments, ethers, fhevm } from "hardhat";
 
 import { HushDuel } from "../types";
-import { replay } from "../frontend/src/rules";
+import { replay } from "../shared/rules";
 
 /**
  * End-to-end check against the real Zama Protocol on Sepolia:

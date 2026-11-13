@@ -1,7 +1,7 @@
 // Small presentational pieces: cards, the wax seal, the round track.
 import React from "react";
 
-import { roundPrize, tierValues } from "./rules";
+import { roundPrize, tierValues } from "../../shared/rules";
 
 export function Seal({ size = 44, label = "H" }: { size?: number; label?: string }) {
   // An irregular wax blob with a pressed monogram: the visual stand-in for a ciphertext.

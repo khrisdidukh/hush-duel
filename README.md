@@ -1,7 +1,7 @@
 # Hush
 
 **A card duel where nobody sees the cards.** Not your opponent, not the blockchain, not a server. You only ever learn
-*who* won each round, never *which card* beat you. Everything is revealed and verified on-chain once the duel is over.
+_who_ won each round, never _which card_ beat you. Everything is revealed and verified on-chain once the duel is over.
 
 Built on the [Zama Protocol](https://docs.zama.org/protocol) (FHEVM) and deployed on Sepolia.
 
@@ -9,20 +9,20 @@ Built on the [Zama Protocol](https://docs.zama.org/protocol) (FHEVM) and deploye
 - Contract (Sepolia): `CONTRACT_ADDRESS` ([Etherscan](https://sepolia.etherscan.io/address/CONTRACT_ADDRESS))
 - Demo video: VIDEO_LINK
 
-> This project is not audited, endorsed or operated by Zama. Use at your own risk. Testnet only: there are no stakes,
-> no bets and no tokens for sale. It is a game of skill and deduction.
+> This project is not audited, endorsed or operated by Zama. Use at your own risk. Testnet only: there are no stakes, no
+> bets and no tokens for sale. It is a game of skill and deduction.
 
 ---
 
 ## The game in 60 seconds
 
-| | |
-| --- | --- |
-| **Your hand** | Five cards, one per tier. Tier 1 is a **1 or 2**, tier 2 a **3 or 4** … tier 5 a **9 or 10**. Which one you got is an encrypted coin flip made on-chain. Hands are always balanced, but never fully known. |
-| **A round** | Both players play one card face down. The higher card takes the pot. Round 1 is worth 1 point, round 5 is worth 5. A tie carries the pot to the next round. |
-| **The twist** | You never see the card that beat you. You only learn *win, loss or tie*. From that you deduce what your opponent has left. The app does the bookkeeping: each hidden opponent card shows the odds it is still in their hand and that it is the high one. |
-| **Peek** | Once per duel you may secretly look at one opponent card. Which card you looked at is itself encrypted, so your opponent only knows *that* you peeked. |
-| **The end** | All cards become public, the scores are decrypted with a KMS proof that the contract verifies, and anyone can replay the duel. |
+|               |                                                                                                                                                                                                                                                          |
+| ------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Your hand** | Five cards, one per tier. Tier 1 is a **1 or 2**, tier 2 a **3 or 4** … tier 5 a **9 or 10**. Which one you got is an encrypted coin flip made on-chain. Hands are always balanced, but never fully known.                                               |
+| **A round**   | Both players play one card face down. The higher card takes the pot. Round 1 is worth 1 point, round 5 is worth 5. A tie carries the pot to the next round.                                                                                              |
+| **The twist** | You never see the card that beat you. You only learn _win, loss or tie_. From that you deduce what your opponent has left. The app does the bookkeeping: each hidden opponent card shows the odds it is still in their hand and that it is the high one. |
+| **Peek**      | Once per duel you may secretly look at one opponent card. Which card you looked at is itself encrypted, so your opponent only knows _that_ you peeked.                                                                                                   |
+| **The end**   | All cards become public, the scores are decrypted with a KMS proof that the contract verifies, and anyone can replay the duel.                                                                                                                           |
 
 Solo mode puts you against a bot whose hand **and whole play plan** are generated and stored encrypted. Two-player mode
 works with an invite link.
@@ -37,19 +37,19 @@ Remove encryption and the game is gone:
 - **Trusted server:** someone sees every hand and can cheat or leak.
 
 With FHE the contract compares two cards it cannot read, keeps a score it cannot read, and hands each player the right
-to decrypt exactly the values that concern them. The bot even *chooses its moves* under encryption.
+to decrypt exactly the values that concern them. The bot even _chooses its moves_ under encryption.
 
 ## What stays encrypted, and who can decrypt it
 
-| Value | Type | Who can decrypt during the duel | After the duel |
-| --- | --- | --- | --- |
-| Your 5 cards | `euint8[5]` | you (ACL `FHE.allow`) | public |
-| The card you play | input `externalEuint8` (a tier index) → `euint8` value | you | public |
-| Which card the bot plays each round | `euint8[5]` plan | nobody | public |
-| Which cards you already used | `ebool[5]` | nobody (contract only) | stays private |
-| Round result (tie / seat 1 / seat 2) | `euint8` | the two players | stays private to them |
-| Running scores and the carried pot | `euint8` | the two players | scores public, verified on-chain |
-| Your peek | `euint8` | you only | stays private |
+| Value                                | Type                                                   | Who can decrypt during the duel | After the duel                   |
+| ------------------------------------ | ------------------------------------------------------ | ------------------------------- | -------------------------------- |
+| Your 5 cards                         | `euint8[5]`                                            | you (ACL `FHE.allow`)           | public                           |
+| The card you play                    | input `externalEuint8` (a tier index) → `euint8` value | you                             | public                           |
+| Which card the bot plays each round  | `euint8[5]` plan                                       | nobody                          | public                           |
+| Which cards you already used         | `ebool[5]`                                             | nobody (contract only)          | stays private                    |
+| Round result (tie / seat 1 / seat 2) | `euint8`                                               | the two players                 | stays private to them            |
+| Running scores and the carried pot   | `euint8`                                               | the two players                 | scores public, verified on-chain |
+| Your peek                            | `euint8`                                               | you only                        | stays private                    |
 
 Public: who is seated, whether a player has already moved this round, whether a player has used their peek, and the
 final verified result.
@@ -61,16 +61,16 @@ All logic is in [`contracts/HushDuel.sol`](contracts/HushDuel.sol).
 1. **Dealing with encrypted randomness.** `_dealHand` draws `FHE.randEbool()` per tier and computes
    `card = asEuint8(bit) + 2t + 1`. No one, including the contract, the coprocessors or the block producer, learns the
    hand. The owner gets `FHE.allow(card, owner)` and decrypts it in the browser.
-2. **Sealed moves.** A player encrypts the *tier index* (0..4) in the browser with the relayer SDK and sends it with its
+2. **Sealed moves.** A player encrypts the _tier index_ (0..4) in the browser with the relayer SDK and sends it with its
    ZK input proof. `playCard` selects the card value with five `FHE.eq` + `FHE.select`, so observers cannot even tell
    which tier was used.
 3. **Rules enforced on ciphertexts.** A contract cannot `revert` on an encrypted condition, so "each card once" is
    enforced homomorphically: an encrypted `used` flag per card, and a replayed or out-of-range tier silently plays a 0.
-4. **Encrypted resolution.** `_resolveRound` runs `FHE.gt` both ways, adds the pot with `FHE.select`, carries ties
-   with `FHE.select`, and encodes the result as `0/1/2`. Only the two players are allowed to decrypt it.
+4. **Encrypted resolution.** `_resolveRound` runs `FHE.gt` both ways, adds the pot with `FHE.select`, carries ties with
+   `FHE.select`, and encodes the result as `0/1/2`. Only the two players are allowed to decrypt it.
 5. **A bot that thinks in ciphertext.** `_planBot` gives each bot card an encrypted random key
    (`randEuint8(16) + 3·tier`, made unique with a shift), ranks the keys with ten `FHE.lt` comparisons and turns the
-   ranks into a secret play order. The bot keeps strong cards for big rounds *on average*, but its order is random and
+   ranks into a secret play order. The bot keeps strong cards for big rounds _on average_, but its order is random and
    unknown even to the deployer.
 6. **Private peek through the ACL.** `peek` selects one opponent card by an encrypted index and grants
    `FHE.allow(seen, msg.sender)`: a decryption right, not a broadcast.
@@ -81,11 +81,11 @@ All logic is in [`contracts/HushDuel.sol`](contracts/HushDuel.sol).
 
 ### Fairness
 
-The only chance in the game is the deal (and the bot's order). Both use FHEVM's on-chain encrypted PRF
-(`FHE.randEbool`, `FHE.randEuint8(16)`, power-of-two bound, so no modulo bias). The randomness is created inside the
-`startBotGame` / `createGame` / `joinGame` transaction, before any move, and the resulting ciphertext handles never
-change. At the end every handle is publicly decrypted, so players can check that the cards they fought with are the
-ones dealt in that transaction. Hands are balanced by construction: the two hands differ by at most one point per tier.
+The only chance in the game is the deal (and the bot's order). Both use FHEVM's on-chain encrypted PRF (`FHE.randEbool`,
+`FHE.randEuint8(16)`, power-of-two bound, so no modulo bias). The randomness is created inside the `startBotGame` /
+`createGame` / `joinGame` transaction, before any move, and the resulting ciphertext handles never change. At the end
+every handle is publicly decrypted, so players can check that the cards they fought with are the ones dealt in that
+transaction. Hands are balanced by construction: the two hands differ by at most one point per tier.
 
 ## Architecture
 
@@ -109,13 +109,13 @@ flowchart LR
 
 ### Cost per action (FHE operations)
 
-| Function | FHE operations | Gas (mock, approx.) |
-| --- | --- | --- |
-| `startBotGame` | 2 hands (10 random bits) + encrypted bot plan (10 `lt`, 25 `eq`, 25 `select`) ≈ 160 ops | ~3.0 M |
-| `createGame` / `joinGame` | one hand ≈ 16 ops | ~0.9 M |
-| `playCard` (first mover) | 5 `eq`, 6 `select`, 10 bool ops | ~0.7 M |
-| `playCard` (resolves round) | + 2 `gt`, 5 `select`, 3 `add` | ~1.1 M |
-| `peek` | 5 `eq`, 5 `select` | ~0.35 M |
+| Function                    | FHE operations                                                                          | Gas (mock, approx.) |
+| --------------------------- | --------------------------------------------------------------------------------------- | ------------------- |
+| `startBotGame`              | 2 hands (10 random bits) + encrypted bot plan (10 `lt`, 25 `eq`, 25 `select`) ≈ 160 ops | ~3.0 M              |
+| `createGame` / `joinGame`   | one hand ≈ 16 ops                                                                       | ~0.9 M              |
+| `playCard` (first mover)    | 5 `eq`, 6 `select`, 10 bool ops                                                         | ~0.7 M              |
+| `playCard` (resolves round) | + 2 `gt`, 5 `select`, 3 `add`                                                           | ~1.1 M              |
+| `peek`                      | 5 `eq`, 5 `select`                                                                      | ~0.35 M             |
 
 All transactions stay well under the 20 M HCU per-transaction limit.
 
@@ -127,7 +127,7 @@ test/HushDuel.ts              15 tests on the FHEVM mock (rules, ACL, randomness
 test/HushDuelSepolia.ts       end-to-end duel on Sepolia through the real relayer and KMS
 deploy/deploy.ts              hardhat-deploy script
 frontend/                     React + Vite app (static, GitHub Pages)
-frontend/src/rules.ts         pure rules + deduction engine shared by tests and app
+shared/rules.ts               pure rules + deduction engine shared by tests and app
 frontend/src/chain.ts         wallets, relayer SDK: encrypt, user decrypt, public decrypt
 scripts/export-frontend.js    copies ABI and Sepolia address into the app after compile
 ```
@@ -168,8 +168,8 @@ npm --prefix frontend run build    # static files in frontend/dist
 1. Open the app. Choose **Use a session key** (no pop-ups) or **Connect wallet** (MetaMask on Sepolia).
 2. A session key needs a little Sepolia ETH: press **Add 0.01 ETH from my wallet** or paste its address into a faucet.
 3. **Duel the bot**, or **Challenge a friend** and send the invite link.
-4. Pick a card, press **Play face down**. You see only the result of the round. Watch the odds on your opponent's
-   cards update. Use **Peek once** when it matters most.
+4. Pick a card, press **Play face down**. You see only the result of the round. Watch the odds on your opponent's cards
+   update. Use **Peek once** when it matters most.
 5. After round 5 press **Reveal and verify the result**. The contract checks the KMS proof and records the winner; the
    app replays every card.
 
@@ -178,11 +178,11 @@ npm --prefix frontend run build    # static files in frontend/dist
 - **Latency.** Each move is one Sepolia transaction plus a KMS user decryption, so a round takes roughly 15 to 40
   seconds. A solo duel is about 7 transactions.
 - **Small hands.** Tiers keep the deduction readable and the FHE cost low. The ruleset is the point, not the deck size.
-- **Leaks by design.** Whether a player has moved, and whether they have peeked, are public. The *outcome* of each
-  round is shared with both players (it has to be), so each player learns as much about the other as the rules allow
-  and nothing more.
-- **Bot strength.** The bot follows a secret randomized plan biased toward saving high cards. It does not adapt
-  during the duel, because adapting would require it to look at outcomes it computes but never decrypts.
+- **Leaks by design.** Whether a player has moved, and whether they have peeked, are public. The _outcome_ of each round
+  is shared with both players (it has to be), so each player learns as much about the other as the rules allow and
+  nothing more.
+- **Bot strength.** The bot follows a secret randomized plan biased toward saving high cards. It does not adapt during
+  the duel, because adapting would require it to look at outcomes it computes but never decrypts.
 - **Timeouts.** In PvP, if your opponent stalls for 30 minutes after you moved, you can claim the duel. A duel where
   neither player moves stays open.
 - **Session keys** live in the browser's local storage. They are fine for a testnet game and nothing else.

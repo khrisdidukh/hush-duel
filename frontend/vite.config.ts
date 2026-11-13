@@ -6,4 +6,5 @@ export default defineConfig({
   base: process.env.VITE_BASE ?? "/hush-duel/",
   plugins: [react()],
   build: { target: "es2022", chunkSizeWarningLimit: 1200 },
+  server: { fs: { allow: [".."] } }, // shared/rules.ts lives next to the contracts
 });

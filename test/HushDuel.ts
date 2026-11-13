@@ -4,7 +4,7 @@ import { expect } from "chai";
 import { ethers, fhevm, network } from "hardhat";
 
 import { HushDuel, HushDuel__factory } from "../types";
-import { deduce, replay } from "../frontend/src/rules";
+import { deduce, replay } from "../shared/rules";
 
 const Status = { None: 0, Open: 1, Active: 2, Revealing: 3, Finished: 4, Forfeited: 5, Cancelled: 6 };
 
