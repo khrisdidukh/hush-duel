@@ -12,11 +12,21 @@ declare global {
   }
 }
 
-export const CHAIN_ID = 11155111;
-export const CONTRACT: string = deployment.address;
-export const DEPLOY_BLOCK: number = deployment.deployBlock;
-export const RPC_URL: string = (import.meta as any).env?.VITE_RPC_URL || "https://ethereum-sepolia-rpc.publicnode.com";
-export const EXPLORER = "https://sepolia.etherscan.io";
+const ENV: Record<string, string | undefined> = (import.meta as any).env ?? {};
+
+/**
+ * LOCAL = the app talks to a local `npx hardhat node` running Zama's FHEVM mock (same contract, same FHE calls,
+ * mock coprocessor and mock KMS). Used for offline rehearsal, browser tests and screen recordings.
+ * The public site is always built for Sepolia.
+ */
+export const LOCAL = (import.meta as any).env.VITE_NETWORK === "local"; // folded at build time
+export const CHAIN_ID = LOCAL ? 31337 : 11155111;
+export const NET_LABEL = LOCAL ? "Local FHEVM node (mock)" : "Sepolia testnet";
+export const CONTRACT: string = ENV.VITE_CONTRACT || deployment.address;
+export const DEPLOY_BLOCK: number = LOCAL ? 0 : deployment.deployBlock;
+export const RPC_URL: string =
+  ENV.VITE_RPC_URL || (LOCAL ? "http://127.0.0.1:8545" : "https://ethereum-sepolia-rpc.publicnode.com");
+export const EXPLORER = LOCAL ? "" : "https://sepolia.etherscan.io";
 export const BOT = "0x0000000000000000000000000000000000000B0B";
 
 export const readProvider = new JsonRpcProvider(RPC_URL, CHAIN_ID, { staticNetwork: true });
@@ -95,8 +105,15 @@ export async function injectedAccount(): Promise<Account> {
   return { mode: "injected", address: await signer.getAddress(), signer };
 }
 
-/** Sends a little Sepolia ETH from the browser wallet to the session key. */
+/** Sends a little Sepolia ETH from the browser wallet to the session key (local mode: from the node's dev account). */
 export async function fundSession(to: string, eth = "0.01") {
+  if (LOCAL) {
+    const dev = await readProvider.getSigner(0);
+    const tx = await dev.sendTransaction({ to, value: parseEther("10") });
+    log({ kind: "tx", text: "Local node: funded the session key with test ETH", hash: tx.hash });
+    await tx.wait();
+    return;
+  }
   const from = await injectedAccount();
   const tx = await from.signer.sendTransaction({ to, value: parseEther(eth) });
   log({ kind: "tx", text: `Funding session key with ${eth} ETH`, hash: tx.hash });
@@ -114,6 +131,7 @@ let fhePromise: Promise<any> | null = null;
 export function getFhe(): Promise<any> {
   if (!fhePromise) {
     fhePromise = (async () => {
+      if (LOCAL) return createLocalMockInstance();
       const sdk = window.relayerSDK;
       if (!sdk) throw new Error("Zama relayer SDK did not load. Check your connection and reload.");
       await sdk.initSDK();
@@ -124,6 +142,46 @@ export function getFhe(): Promise<any> {
     fhePromise.catch(() => (fhePromise = null));
   }
   return fhePromise;
+}
+
+/** FHEVM mock instance against a local hardhat node (official @fhevm/mock-utils, as in Zama's react template). */
+async function createLocalMockInstance() {
+  await window.relayerSDK?.initSDK(); // WASM for the KMS keypair helpers the mock borrows
+  const { MockFhevmInstance, contracts } = await import("@fhevm/mock-utils");
+  const meta = await readProvider.send("fhevm_relayer_metadata", []);
+  const kms = await contracts.KMSVerifier.create(readProvider as any, meta.KMSVerifierAddress);
+  const iv = await contracts.InputVerifier.create(readProvider as any, meta.InputVerifierAddress);
+  const inst: any = await MockFhevmInstance.create(
+    readProvider as any,
+    readProvider as any,
+    {
+      aclContractAddress: meta.ACLAddress,
+      chainId: CHAIN_ID,
+      gatewayChainId: Number(kms.gatewayChainId),
+      inputVerifierContractAddress: meta.InputVerifierAddress,
+      kmsContractAddress: meta.KMSVerifierAddress,
+      verifyingContractAddressDecryption: kms.gatewayDecryptionAddress,
+      verifyingContractAddressInputVerification: iv.gatewayInputVerificationAddress,
+    } as any,
+    { inputVerifierProperties: iv.inputVerifierProperties, kmsVerifierProperties: kms.kmsVerifierProperties },
+  );
+  log({ kind: "info", text: "Local mode: FHEVM mock instance connected to the hardhat node" });
+  // The mock takes numbers where the relayer SDK accepts strings.
+  const createEIP712 = inst.createEIP712.bind(inst);
+  const userDecrypt = inst.userDecrypt.bind(inst);
+  inst.createEIP712 = (pk: string, addrs: string[], start: any, days: any) =>
+    createEIP712(pk, addrs, Number(start), Number(days));
+  inst.userDecrypt = (
+    h: any,
+    sk: string,
+    pk: string,
+    sig: string,
+    addrs: string[],
+    user: string,
+    start: any,
+    days: any,
+  ) => userDecrypt(h, sk, pk, sig, addrs, user, Number(start), Number(days));
+  return inst;
 }
 
 /** Encrypts a card tier (0..4) client-side. Only the ciphertext and its ZK proof leave the browser. */
@@ -185,6 +243,16 @@ async function decryptAuthOnce(acc: Account): Promise<DecryptAuth> {
 
 const clearCache = new Map<string, number>();
 
+// The local mock node cannot serve overlapping decryption requests (it parses coprocessor events in order),
+// so in LOCAL mode decryptions run one at a time. The real relayer on Sepolia handles them in parallel.
+let queue: Promise<unknown> = Promise.resolve();
+function serial<T>(fn: () => Promise<T>): Promise<T> {
+  if (!LOCAL) return fn();
+  const run = queue.then(fn, fn);
+  queue = run.catch(() => undefined);
+  return run;
+}
+
 /** User decryption through the KMS: values come back re-encrypted to a key only this browser holds. */
 export async function userDecrypt(acc: Account, handles: string[], label: string): Promise<Record<string, number>> {
   const out: Record<string, number> = {};
@@ -192,15 +260,17 @@ export async function userDecrypt(acc: Account, handles: string[], label: string
   if (todo.length) {
     const fhe = await getFhe();
     const auth = await decryptAuth(acc);
-    const res = await fhe.userDecrypt(
-      todo.map((handle) => ({ handle, contractAddress: CONTRACT })),
-      auth.privateKey,
-      auth.publicKey,
-      auth.signature.replace("0x", ""),
-      [CONTRACT],
-      acc.address,
-      auth.start,
-      auth.days,
+    const res: any = await serial(() =>
+      fhe.userDecrypt(
+        todo.map((handle) => ({ handle, contractAddress: CONTRACT })),
+        auth.privateKey,
+        auth.publicKey,
+        auth.signature.replace("0x", ""),
+        [CONTRACT],
+        acc.address,
+        auth.start,
+        auth.days,
+      ),
     );
     for (const h of todo) clearCache.set(h, Number(res[h]));
     log({
@@ -215,7 +285,7 @@ export async function userDecrypt(acc: Account, handles: string[], label: string
 /** Public decryption: anyone can do it once the contract marked the values publicly decryptable. */
 export async function publicDecrypt(handles: string[]) {
   const fhe = await getFhe();
-  const res = await fhe.publicDecrypt(handles);
+  const res: any = await serial(() => fhe.publicDecrypt(handles));
   const values: Record<string, number> = {};
   for (const h of handles) values[h] = Number(res.clearValues[h]);
   return { values, proof: res.decryptionProof as string };

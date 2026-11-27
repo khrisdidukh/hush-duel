@@ -85,7 +85,10 @@
     "frontend:install": "npm --prefix frontend ci",
     "frontend:dev": "npm --prefix frontend run dev",
     "frontend:build": "npm --prefix frontend run build",
-    "play:sepolia": "hardhat test --network sepolia test/HushDuelSepolia.ts"
+    "play:sepolia": "hardhat test --network sepolia test/HushDuelSepolia.ts",
+    "node:local": "hardhat node --port 8645",
+    "app:local": "cross-env VITE_NETWORK=local VITE_RPC_URL=http://127.0.0.1:8645 VITE_CONTRACT=0x5FbDB2315678afecb367f032d93F642f64180aa3 npm --prefix frontend run dev -- --port 5179 --strictPort",
+    "e2e:local": "node e2e/local-duel.cjs"
   },
   "overrides": {
     "ws@>=7.0.0 <7.5.10": ">=7.5.10",

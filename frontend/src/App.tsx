@@ -11,6 +11,8 @@ import {
   getFhe,
   hasSessionKey,
   injectedAccount,
+  LOCAL,
+  NET_LABEL,
   readProvider,
   sessionAccount,
   short,
@@ -80,13 +82,25 @@ export function App() {
 
   const lowFunds = balance !== null && Number(balance) < 0.002;
 
+  // Local rehearsal mode: top up the session key from the node's dev account automatically.
+  const funding = React.useRef(false);
+  useEffect(() => {
+    if (!LOCAL || !account || account.mode !== "session" || !lowFunds || funding.current) return;
+    funding.current = true;
+    fundSession(account.address)
+      .then(() => readProvider.getBalance(account.address))
+      .then((b) => setBalance(Number(formatEther(b)).toFixed(4)))
+      .catch((e) => setWalletError(friendlyError(e)))
+      .finally(() => (funding.current = false));
+  }, [account, lowFunds]);
+
   return (
     <div className="app">
       <header className="top">
         <a className="brand" href="#/" onClick={() => go(null)}>
           Hush
         </a>
-        <span className="net">Sepolia testnet</span>
+        <span className="net">{NET_LABEL}</span>
         <div className="wallet">
           {account ? (
             <>
@@ -139,7 +153,7 @@ export function App() {
         </div>
       </header>
       {walletError && <p className="banner warn">{walletError}</p>}
-      {account && lowFunds && (
+      {account && lowFunds && !LOCAL && (
         <p className="banner">
           This {account.mode === "session" ? "session key" : "account"} needs a little Sepolia ETH for gas.{" "}
           {account.mode === "session"
@@ -169,7 +183,7 @@ export function App() {
           <a href={`${EXPLORER}/address/${CONTRACT}`} target="_blank" rel="noreferrer">
             {short(CONTRACT, 6)}
           </a>{" "}
-          on Sepolia, built on the Zama Protocol (FHEVM).{" "}
+          on {LOCAL ? "a local FHEVM node" : "Sepolia"}, built on the Zama Protocol (FHEVM).{" "}
           <a href="https://github.com/khrisdidukh/hush-duel" target="_blank" rel="noreferrer">
             Source code
           </a>
@@ -218,7 +232,8 @@ function ChainPanel() {
             </time>
             <span>{e.text}</span>
             {e.handle && <code title={e.handle}>ciphertext {short(e.handle, 6)}</code>}
-            {e.hash && (
+            {e.hash && LOCAL && <code title={e.hash}>tx {short(e.hash, 6)}</code>}
+            {e.hash && !LOCAL && (
               <a href={`${EXPLORER}/tx/${e.hash}`} target="_blank" rel="noreferrer">
                 tx {short(e.hash, 6)}
               </a>

@@ -172,7 +172,7 @@ export function Lobby({ account, go }: { account: Account | null; go: (id: numbe
             </button>
           </form>
         </div>
-        {!account && <p className="hint">Connect a wallet or start a session key at the top to play on Sepolia.</p>}
+        {!account && <p className="hint">Connect a wallet or start a session key at the top to play.</p>}
         {busy && <Steps {...busy} />}
       </section>
 

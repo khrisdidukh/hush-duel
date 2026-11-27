@@ -64,6 +64,11 @@ const config: HardhatUserConfig = {
       chainId: 31337,
       url: "http://localhost:8545",
     },
+    // `npx hardhat node` (FHEVM mock engine) for the local browser rehearsal. Override the port with LOCAL_NODE_URL.
+    localhost: {
+      chainId: 31337,
+      url: process.env.LOCAL_NODE_URL || "http://127.0.0.1:8545",
+    },
     sepolia: {
       accounts: sepoliaAccounts(),
       chainId: 11155111,

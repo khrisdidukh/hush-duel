@@ -25,3 +25,6 @@ pnpm-lock.yaml
 yarn.lock
 keys/
 .env
+
+# e2e screenshots
+e2e-*.png

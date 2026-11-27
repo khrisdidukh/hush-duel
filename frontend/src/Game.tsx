@@ -5,6 +5,7 @@ import {
   Account,
   BOT,
   EXPLORER,
+  LOCAL,
   friendlyError,
   publicDecrypt,
   reader,
@@ -597,12 +598,14 @@ function Verdict({ g, seat, revealed }: { g: GameView; seat: number | null; reve
       ) : (
         <p className="hint">Decrypting the full record publicly…</p>
       )}
-      <p className="small">
-        Contract activity:{" "}
-        <a href={`${EXPLORER}/address/${reader.target}`} target="_blank" rel="noreferrer">
-          view on Etherscan
-        </a>
-      </p>
+      {!LOCAL && (
+        <p className="small">
+          Contract activity:{" "}
+          <a href={`${EXPLORER}/address/${reader.target}`} target="_blank" rel="noreferrer">
+            view on Etherscan
+          </a>
+        </p>
+      )}
     </section>
   );
 }

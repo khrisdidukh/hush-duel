@@ -125,6 +125,7 @@ All transactions stay well under the 20 M HCU per-transaction limit.
 contracts/HushDuel.sol        the game (FHEVM Solidity, @fhevm/solidity)
 test/HushDuel.ts              15 tests on the FHEVM mock (rules, ACL, randomness, reveal, PvP, timeouts, peek)
 test/HushDuelSepolia.ts       end-to-end duel on Sepolia through the real relayer and KMS
+e2e/local-duel.cjs            browser end-to-end test (Playwright) against a local FHEVM mock node
 deploy/deploy.ts              hardhat-deploy script
 frontend/                     React + Vite app (static, GitHub Pages)
 shared/rules.ts               pure rules + deduction engine shared by tests and app
@@ -154,6 +155,24 @@ npx hardhat deploy --network sepolia
 npm run compile                # also copies the new address into frontend/src/deployment.json
 npm run play:sepolia           # plays a full duel against the bot on Sepolia and verifies the result
 ```
+
+### Local rehearsal (no testnet ETH needed)
+
+The same contract and the same web app also run against a local `hardhat node` with Zama's FHEVM mock engine (mock
+coprocessor and mock KMS from `@fhevm/hardhat-plugin`; the browser uses `MockFhevmInstance` from `@fhevm/mock-utils`, as
+in Zama's React template). The app shows "Local FHEVM node (mock)" in the header and funds the session key from the
+node's dev account.
+
+```bash
+npm run node:local             # terminal 1: FHEVM mock node on :8645, deploys HushDuel at 0x5FbDB231…0aa3
+npm run app:local              # terminal 2: http://localhost:5179/hush-duel/
+npm run e2e:local              # terminal 3: Playwright plays a full duel in the browser and checks the verified result
+```
+
+The browser test plays five sealed rounds and a peek against the encrypted bot, reveals, and asserts that the contract
+verified the final score, that the public replay of every card gives the same score, and that the page logged no errors.
+`REC_DIR=./rec npm run e2e:local` records the run as a 1080p video with captions (that is how the demo footage was
+made).
 
 Web app:
 
@@ -186,6 +205,9 @@ npm --prefix frontend run build    # static files in frontend/dist
 - **Timeouts.** In PvP, if your opponent stalls for 30 minutes after you moved, you can claim the duel. A duel where
   neither player moves stays open.
 - **Session keys** live in the browser's local storage. They are fine for a testnet game and nothing else.
+- **Local mock vs Sepolia.** The local rehearsal uses Zama's mock coprocessor and mock KMS: same contract, same FHE
+  calls and ACL rules, but values are not really encrypted there. Real confidentiality comes from the Sepolia deployment
+  with Zama's coprocessors and threshold KMS.
 - **Not audited.** Experimental code on a testnet.
 
 ## License
