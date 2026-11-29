@@ -9,6 +9,7 @@ import {
   friendlyError,
   publicDecrypt,
   reader,
+  readProvider,
   short,
   userDecrypt,
   writer,
@@ -220,6 +221,9 @@ export function Game({ id, account, onHome }: { id: number; account: Account | n
     const tx = await p;
     log({ kind: "tx", text, hash: tx.hash });
     const rc = await tx.wait();
+    // Public RPCs are load-balanced: wait until the read node has the block, so the next read is fresh.
+    for (let i = 0; i < 15 && (await readProvider.getBlockNumber()) < rc.blockNumber; i++)
+      await new Promise((r) => setTimeout(r, 1500));
     return rc;
   }
 

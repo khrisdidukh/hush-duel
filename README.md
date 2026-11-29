@@ -6,7 +6,9 @@ _who_ won each round, never _which card_ beat you. Everything is revealed and ve
 Built on the [Zama Protocol](https://docs.zama.org/protocol) (FHEVM) and deployed on Sepolia.
 
 - Play: https://khrisdidukh.github.io/hush-duel/
-- Contract (Sepolia): `CONTRACT_ADDRESS` ([Etherscan](https://sepolia.etherscan.io/address/CONTRACT_ADDRESS))
+- Contract (Sepolia):
+  [`0x173acb5a1E6C9749dA646843d9FA7B07Ad641a3E`](https://sepolia.etherscan.io/address/0x173acb5a1E6C9749dA646843d9FA7B07Ad641a3E)
+- Verified duel on Sepolia: [duel #3, below](#proof-on-sepolia)
 - Demo video: VIDEO_LINK
 
 > This project is not audited, endorsed or operated by Zama. Use at your own risk. Testnet only: there are no stakes, no
@@ -101,7 +103,8 @@ flowchart LR
   UI -- finalize(scores, KMS proof) --> C
 ```
 
-- **No backend.** The app is a static site (GitHub Pages). Everything else is the contract plus Zama's public relayer.
+- **No backend.** The app is a static site, built and published to GitHub Pages by `.github/workflows/pages.yml` on
+  every push to `main`. Everything else is the contract plus Zama's public relayer.
 - **Session key option.** Players can play with a throwaway testnet key kept in the browser, so moves need no wallet
   pop-ups, or with MetaMask. One EIP-712 signature authorises user decryption for 24 hours.
 - **"What the chain sees" panel.** A live log next to the table shows each local encryption (with its ciphertext
@@ -109,15 +112,43 @@ flowchart LR
 
 ### Cost per action (FHE operations)
 
-| Function                    | FHE operations                                                                          | Gas (mock, approx.) |
-| --------------------------- | --------------------------------------------------------------------------------------- | ------------------- |
-| `startBotGame`              | 2 hands (10 random bits) + encrypted bot plan (10 `lt`, 25 `eq`, 25 `select`) ≈ 160 ops | ~3.0 M              |
-| `createGame` / `joinGame`   | one hand ≈ 16 ops                                                                       | ~0.9 M              |
-| `playCard` (first mover)    | 5 `eq`, 6 `select`, 10 bool ops                                                         | ~0.7 M              |
-| `playCard` (resolves round) | + 2 `gt`, 5 `select`, 3 `add`                                                           | ~1.1 M              |
-| `peek`                      | 5 `eq`, 5 `select`                                                                      | ~0.35 M             |
+| Function                    | FHE operations                                                                          | Gas (mock, approx.) | Gas on Sepolia (measured) |
+| --------------------------- | --------------------------------------------------------------------------------------- | ------------------- | ------------------------- |
+| `startBotGame`              | 2 hands (10 random bits) + encrypted bot plan (10 `lt`, 25 `eq`, 25 `select`) ≈ 160 ops | ~3.0 M              | 8.2 M                     |
+| `createGame` / `joinGame`   | one hand ≈ 16 ops                                                                       | ~0.9 M              | not measured yet          |
+| `playCard` (first mover)    | 5 `eq`, 6 `select`, 10 bool ops                                                         | ~0.7 M              | not measured yet          |
+| `playCard` (resolves round) | + 2 `gt`, 5 `select`, 3 `add`                                                           | ~1.1 M              | 2.9 M (vs bot)            |
+| `peek`                      | 5 `eq`, 5 `select`                                                                      | ~0.35 M             | 0.8 M                     |
+
+The real FHEVM executor on Sepolia charges more gas per operation than the mock. The last round also makes the scores
+publicly decryptable (5.5 M). At current Sepolia fees a full solo duel costs well under 0.001 test ETH.
 
 All transactions stay well under the 20 M HCU per-transaction limit.
+
+## Proof on Sepolia
+
+Played on 29 Nov 2026 with `npm run play:sepolia` (real Zama coprocessors, relayer and threshold KMS; no mocks).
+Contract
+[`0x173acb5a1E6C9749dA646843d9FA7B07Ad641a3E`](https://sepolia.etherscan.io/address/0x173acb5a1E6C9749dA646843d9FA7B07Ad641a3E),
+deployed in block 12235193.
+
+| Step                                                       | Transaction                                                                                                             | Gas    |
+| ---------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- | ------ |
+| Deploy `HushDuel`                                          | [0x2223b651…8dd785](https://sepolia.etherscan.io/tx/0x2223b651331c8de68450be84ada338b9e10faa4a19813dc8fae39ba7858dd785) | 21.2 M |
+| `startBotGame` (duel #3: both hands + encrypted bot plan)  | [0x0b4c01aa…832f18](https://sepolia.etherscan.io/tx/0x0b4c01aa20587026c54bab6d5e772b93619242c1f98762aa92c8dcf169832f18) | 8.2 M  |
+| `peek` at bot tier 5 (encrypted index), user-decrypted: 9  | [0xa9b967e0…0cd6ac](https://sepolia.etherscan.io/tx/0xa9b967e0d9d461acbf1b7a1f52a58654c2c90cbfc960415213051a51390cd6ac) | 0.80 M |
+| `playCard` round 1 (lost)                                  | [0x827b42e9…136012](https://sepolia.etherscan.io/tx/0x827b42e9b03acf32ae3fef4076dc37f789f0f0601474c1767fdfaa973c136012) | 2.9 M  |
+| `playCard` round 2 (lost)                                  | [0x4248cb7d…7e7317](https://sepolia.etherscan.io/tx/0x4248cb7d52432e7001123091b34419a0725e78b460f020f1f85fa0c6bb7e7317) | 2.9 M  |
+| `playCard` round 3 (won)                                   | [0x17512b95…1ed747](https://sepolia.etherscan.io/tx/0x17512b950dddbb6f031375d5396e53b6b9e8f4b480851490b9b404935d1ed747) | 2.9 M  |
+| `playCard` round 4 (won)                                   | [0xa682b244…a4798e](https://sepolia.etherscan.io/tx/0xa682b2446884edae4cb20bd5f7bfd3a149d07101c6bc8b85b537132a6da4798e) | 2.9 M  |
+| `playCard` round 5 (won, scores made publicly decryptable) | [0x72ae5ea6…73fe58](https://sepolia.etherscan.io/tx/0x72ae5ea668b811d57692301cefc804e20088cc4202adc5cdf83034b74f73fe58) | 5.5 M  |
+| `finalize(12, 3, KMS proof)`: proof checked on-chain       | [0x2c291a48…a10005](https://sepolia.etherscan.io/tx/0x2c291a4827eac1d7c5ad1c5e26b2c8946c8fa829bdc864e51e47054591a10005) | 0.61 M |
+
+What the script checked: the player's hand, user-decrypted through the KMS, was `1 3 5 8 10` (one card per tier); the
+peek returned exactly the bot's tier-5 card; after the reveal the bot's cards were publicly decrypted as `4 6 1 7 9`,
+and replaying both sides with the reference rules (`shared/rules.ts`) gives `12 : 3`, the same score the contract
+accepted with the KMS proof. Duels #1 and #2 on the same contract were aborted test runs (a public RPC node lagged a
+block behind; the script now waits for fresh state).
 
 ## Repository layout
 

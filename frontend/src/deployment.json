@@ -1,1 +1,6 @@
-{ "chainId": 11155111, "address": "0x0000000000000000000000000000000000000000", "deployBlock": 0, "deployTx": "" }
+{
+  "chainId": 11155111,
+  "address": "0x173acb5a1E6C9749dA646843d9FA7B07Ad641a3E",
+  "deployBlock": 12235193,
+  "deployTx": "0x2223b651331c8de68450be84ada338b9e10faa4a19813dc8fae39ba7858dd785"
+}

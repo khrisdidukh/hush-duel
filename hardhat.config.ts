@@ -74,6 +74,8 @@ const config: HardhatUserConfig = {
       chainId: 11155111,
       url: SEPOLIA_RPC_URL,
       timeout: 600_000,
+      // Sepolia tips are a few wei right now; 0.02 gwei is plenty. Override with SEPOLIA_GAS_PRICE (wei).
+      gasPrice: Number(process.env.SEPOLIA_GAS_PRICE ?? 20_000_000),
     },
   },
   paths: {

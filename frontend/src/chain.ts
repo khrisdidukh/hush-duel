@@ -243,11 +243,27 @@ async function decryptAuthOnce(acc: Account): Promise<DecryptAuth> {
 
 const clearCache = new Map<string, number>();
 
+/**
+ * Public RPCs are load-balanced. The relayer SDK checks ACL grants through the RPC, so a grant made by the
+ * transaction we just mined can look missing for a block or two. Retry those (and only those) briefly.
+ */
+async function withRetry<T>(fn: () => Promise<T>): Promise<T> {
+  for (let i = 0; ; i++) {
+    try {
+      return await fn();
+    } catch (e: any) {
+      const m = String(e?.message ?? e);
+      if (i >= 8 || !/not authorized|not allowed|not initialized|is not publicly decryptable/i.test(m)) throw e;
+      await new Promise((r) => setTimeout(r, 2500));
+    }
+  }
+}
+
 // The local mock node cannot serve overlapping decryption requests (it parses coprocessor events in order),
 // so in LOCAL mode decryptions run one at a time. The real relayer on Sepolia handles them in parallel.
 let queue: Promise<unknown> = Promise.resolve();
 function serial<T>(fn: () => Promise<T>): Promise<T> {
-  if (!LOCAL) return fn();
+  if (!LOCAL) return withRetry(fn);
   const run = queue.then(fn, fn);
   queue = run.catch(() => undefined);
   return run;
