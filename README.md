@@ -150,6 +150,13 @@ and replaying both sides with the reference rules (`shared/rules.ts`) gives `12 
 accepted with the KMS proof. Duels #1 and #2 on the same contract were aborted test runs (a public RPC node lagged a
 block behind; the script now waits for fresh state).
 
+Duel #5 was then played in the public web app in a real browser (Playwright, `npm run e2e:sepolia`): a session key, five
+sealed rounds and a peek against the encrypted bot, reveal, final `9 : 6` verified on-chain
+([finalize tx](https://sepolia.etherscan.io/tx/0x1f67683efbaf9e9081e1ed964cab6b06122aa6be05707585005bb93696518072)). All
+five checks passed: Sepolia network, score verified on-chain, replay matches, private peek, zero page errors. That run
+is the demo video; `scripts/edit-demo.py` fast-forwards the spans where the app waits for Sepolia (marked on screen) and
+writes English subtitles.
+
 ## Repository layout
 
 ```
@@ -204,6 +211,14 @@ The browser test plays five sealed rounds and a peek against the encrypted bot, 
 verified the final score, that the public replay of every card gives the same score, and that the page logged no errors.
 `REC_DIR=./rec npm run e2e:local` records the run as a 1080p video with captions (that is how the demo footage was
 made).
+
+Browser end-to-end on Sepolia (plays in the live site with a funded test key from the gitignored `keys/` folder):
+
+```bash
+SESSION_KEY_FILE=keys/session.json npm run e2e:sepolia             # APP_URL=... to test another build
+REC_DIR=/tmp/rec SESSION_KEY_FILE=keys/session.json npm run e2e:sepolia   # also records 1080p + timeline.json
+python3 scripts/edit-demo.py /tmp/rec/<video>.webm /tmp/rec/timeline.json demo.mp4
+```
 
 Web app:
 

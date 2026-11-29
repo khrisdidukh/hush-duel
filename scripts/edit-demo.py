@@ -27,8 +27,12 @@ for w in sorted(tl["waits"], key=lambda w: w["start"]):
     s, e = max(w["start"], cur), min(w["end"], dur)
     if e - s < 1.0:
         continue
-    if s > cur:
+    if s - cur >= 0.5:
         spans.append((cur, s, False))
+    elif spans:
+        s = spans[-1][0] if spans[-1][2] else s
+    if spans and spans[-1][2] and spans[-1][1] >= s - 0.5:
+        s = spans.pop()[0]
     spans.append((s, e, True))
     cur = e
 if cur < dur:
@@ -50,16 +54,30 @@ def remap(t):
     return o
 
 
-parts, labels = [], []
+# Encode each span on its own (a single filter graph with many trims of a 1080p stream needs a lot of memory),
+# then join them with the concat demuxer.
+import os
+import tempfile
+
+tmp = tempfile.mkdtemp(dir=os.path.dirname(os.path.abspath(out)))
+files = []
 for i, (s, e, f) in enumerate(spans):
-    pts = f"(PTS-STARTPTS)/{factor}" if f else "PTS-STARTPTS"
-    parts.append(f"[0:v]trim=start={s:.3f}:end={e:.3f},setpts={pts}[v{i}]")
-    labels.append(f"[v{i}]")
-fc = ";".join(parts) + ";" + "".join(labels) + f"concat=n={len(spans)}:v=1:a=0,fps=30,format=yuv420p[out]"
+    seg = os.path.join(tmp, f"seg{i:02d}.mp4")
+    vf = (f"setpts=PTS/{factor}," if f else "") + "fps=30,format=yuv420p"
+    subprocess.check_call(
+        ["ffmpeg", "-y", "-v", "error", "-ss", f"{s:.3f}", "-to", f"{e:.3f}", "-i", raw, "-an", "-vf", vf,
+         "-c:v", "libx264", "-preset", "medium", "-crf", "20", "-threads", "2", seg]
+    )
+    files.append(seg)
+lst = os.path.join(tmp, "list.txt")
+open(lst, "w").write("".join(f"file '{x}'\n" for x in files))
 subprocess.check_call(
-    ["ffmpeg", "-y", "-v", "error", "-i", raw, "-filter_complex", fc, "-map", "[out]", "-c:v", "libx264",
-     "-preset", "medium", "-crf", "20", "-movflags", "+faststart", out]
+    ["ffmpeg", "-y", "-v", "error", "-f", "concat", "-safe", "0", "-i", lst, "-c", "copy", "-movflags", "+faststart",
+     out]
 )
+for x in files + [lst]:
+    os.remove(x)
+os.rmdir(tmp)
 
 # Subtitles from the caption timeline.
 def ts(x):
