@@ -228,7 +228,8 @@ async function decryptAuthOnce(acc: Account): Promise<DecryptAuth> {
   const kp = fhe.generateKeypair();
   const start = String(now - 60);
   const days = "1";
-  const eip712 = fhe.createEIP712(kp.publicKey, [CONTRACT], start, days);
+  // relayer-sdk 0.4.x validates these as numbers (strings throw InvalidTypeError).
+  const eip712 = fhe.createEIP712(kp.publicKey, [CONTRACT], Number(start), Number(days));
   log({ kind: "info", text: "Sign once to let only you decrypt your cards for 24 h" });
   const signature = await acc.signer.signTypedData(
     eip712.domain,
@@ -284,8 +285,8 @@ export async function userDecrypt(acc: Account, handles: string[], label: string
         auth.signature.replace("0x", ""),
         [CONTRACT],
         acc.address,
-        auth.start,
-        auth.days,
+        Number(auth.start),
+        Number(auth.days),
       ),
     );
     for (const h of todo) clearCache.set(h, Number(res[h]));
