@@ -25,6 +25,8 @@ jobs:
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: 22.x
+      # the app type-checks against shared/ and the FHEVM mock types from the root package
+      - run: npm ci
       - run: npm --prefix frontend ci
       - run: npm --prefix frontend run build
         env:
