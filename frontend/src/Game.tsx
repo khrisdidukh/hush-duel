@@ -373,9 +373,13 @@ export function Game({ id, account, onHome }: { id: number; account: Account | n
           <span className="vs">{seat === null ? "spectating" : `you vs ${g.vsBot ? "the bot" : oppName}`}</span>
         </h2>
         <div className="score" aria-label="Score">
-          <span className="score-me">{seat === null ? "?" : myScore}</span>
+          <span className="score-me">
+            {seat === null ? (g.status === "Finished" ? g.finalScore[0] : "?") : myScore}
+          </span>
           <span className="score-sep">:</span>
-          <span className="score-them">{seat === null ? "?" : theirScore}</span>
+          <span className="score-them">
+            {seat === null ? (g.status === "Finished" ? g.finalScore[1] : "?") : theirScore}
+          </span>
         </div>
       </header>
 
@@ -428,7 +432,9 @@ export function Game({ id, account, onHome }: { id: number; account: Account | n
           <strong>{seat === null ? short(g.players[0]) : "Your hand"}</strong>
           <span>
             {seat === null
-              ? "sealed: only the owner can decrypt"
+              ? revealed
+                ? "revealed after the duel"
+                : "sealed: only the owner can decrypt"
               : "decrypted in your browser; nobody else can see these values"}
           </span>
         </div>
@@ -529,14 +535,14 @@ function Verdict({ g, seat, revealed }: { g: GameView; seat: number | null; reve
   const headline =
     g.status === "Forfeited"
       ? seat === null
-        ? `Seat ${g.winner + 1} won on time`
+        ? `${short(g.players[g.winner])} won on time`
         : youWon
           ? "You won: your opponent ran out of time"
           : "You lost on time"
       : draw
         ? "A draw"
         : seat === null
-          ? `${g.winner === 0 ? "Seat 1" : g.vsBot ? "The bot" : "Seat 2"} wins`
+          ? `${g.winner === 1 && g.vsBot ? "The bot" : short(g.players[g.winner])} wins`
           : youWon
             ? "You win the duel"
             : g.vsBot
